@@ -17,6 +17,24 @@ function forbidsDefaultFlow(type) {
   return DEFAULT_LINK_BLOCKED_TYPES.has(Number(type));
 }
 
+// Um fluxo manual e um automático entre os mesmos dois elementos é válido; mais que isso, não.
+function validateParallelFlows(model, findings) {
+  const pairs = new Map();
+  for (const flow of model.flows) {
+    const key = `${flow.attributes.sourceRef}->${flow.attributes.targetRef}`;
+    if (!pairs.has(key)) pairs.set(key, []);
+    pairs.get(key).push(flow);
+  }
+  for (const flows of pairs.values()) {
+    if (flows.length < 2) continue;
+    const automatic = flows.filter((flow) => ['true', '1'].includes(flow.attributes.fluxoAutomatico)).length;
+    if (flows.length > 2 || automatic !== 1) {
+      const ids = flows.map((flow) => flow.id).join(', ');
+      add(findings, 'warning', 'FLX-001', `Fluxos repetidos entre os mesmos elementos (${ids}): o Fluig espera no máximo um manual e um automático.`, flows[0].id);
+    }
+  }
+}
+
 function validateProcess(model) {
   const findings = [];
   if (!model.supported) {
@@ -58,6 +76,7 @@ function validateProcess(model) {
     }
   }
 
+  validateParallelFlows(model, findings);
   validateVisualConnections(model, byId, findings);
 
   for (const element of model.elements) {

@@ -1166,9 +1166,8 @@ function createSequenceFlow(text, request) {
   const target = model.elements.find((item) => item.id === targetId);
   validateConnectionEndpoints(source, target, model);
   const documentaryAssociation = ['BpmnAnnotation', 'BpmnDatabase', 'BpmnDocument'].includes(source.tag);
-  if (model.flows.some((flow) => flow.attributes.sourceRef === sourceId && flow.attributes.targetRef === targetId)) {
-    throw new Error('Já existe um fluxo direto entre estes elementos.');
-  }
+  const automatic = isTrueAttribute(String(request?.automatic ?? ''));
+  assertParallelFlowAllowed(model, sourceId, targetId, automatic);
 
   const diagramShapes = model.diagram.children.filter((node) => node.localName === 'children');
   const sourceShape = model.shapeById.get(sourceId);
@@ -1205,7 +1204,8 @@ function createSequenceFlow(text, request) {
   const xmiRoot = model.xml.children.find((node) => node.name === 'xmi:XMI');
   if (!xmiRoot) throw new Error('Estrutura XMI/Graphiti sem ponto de inserção seguro.');
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const logicalFlow = `  <bpmn2:SequenceFlow id="${flowId}" name="" sourceRef="${sourceId}" targetRef="${targetId}" atividadeFluxo="" atividadeRetorno=""/>`;
+  const automaticAttribute = automatic ? ' fluxoAutomatico="true"' : '';
+  const logicalFlow = `  <bpmn2:SequenceFlow id="${flowId}" name="" sourceRef="${sourceId}" targetRef="${targetId}" atividadeFluxo="" atividadeRetorno=""${automaticAttribute}/>`;
   const connectionInsertionOffset = diagramInsertionOffset(model, 'connections');
   const patches = [
     {
@@ -1270,10 +1270,7 @@ function reconnectSequenceFlow(text, request) {
   const oldElement = endpoint === 'source' ? oldSource : oldTarget;
   if (!oldElement) throw new Error('A extremidade atual do fluxo não foi encontrada.');
   if (oldElement.id === replacement.id) throw new Error('Solte a extremidade sobre um elemento diferente do atual.');
-  if (model.flows.some((item) => item.id !== flowId
-    && item.attributes.sourceRef === newSource.id && item.attributes.targetRef === newTarget.id)) {
-    throw new Error('Já existe um fluxo direto entre estes elementos.');
-  }
+  assertParallelFlowAllowed(model, newSource.id, newTarget.id, isTrueAttribute(flow.attributes.fluxoAutomatico), flowId);
   if (endpoint === 'source' && isTrueAttribute(flow.attributes.defaultLink)) {
     throw new Error(`O fluxo ${flowId} é um ramo padrão. Altere o gateway antes de mudar sua origem.`);
   }
@@ -4080,6 +4077,20 @@ function patchReferenceListAttribute(text, node, name, reference, patches) {
 
 function findChopboxAnchor(shapeNode) {
   return chopboxAnchor(shapeNode).node;
+}
+
+// Entre os mesmos dois elementos o Fluig aceita no máximo um fluxo manual e um fluxo automático
+// por prazo (ex.: fila de vencimento com antecipação manual). Qualquer outra repetição é recusada.
+function assertParallelFlowAllowed(model, sourceId, targetId, automatic, ignoreFlowId = '') {
+  const existing = model.flows.filter((item) => item.id !== ignoreFlowId
+    && item.attributes.sourceRef === sourceId && item.attributes.targetRef === targetId);
+  if (!existing.length) return;
+  const sameKind = existing.some((item) => isTrueAttribute(item.attributes.fluxoAutomatico) === automatic);
+  if (existing.length > 1 || sameKind) {
+    throw new Error(automatic
+      ? 'Já existe um fluxo automático entre estes elementos.'
+      : 'Já existe um fluxo direto entre estes elementos. Um segundo fluxo só é aceito se for automático (connection.automatic: true).');
+  }
 }
 
 function isTrueAttribute(value) {

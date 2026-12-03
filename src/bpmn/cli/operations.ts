@@ -161,10 +161,11 @@ const OPERATIONS = {
     run: (text, op) => patcher.patchLayout(text, op.layout)
   },
   createConnection: {
-    summary: 'Liga dois elementos existentes com um fluxo. Sem bendpoints, a rota é calculada.',
+    summary: 'Liga dois elementos existentes com um fluxo. Sem bendpoints, a rota é calculada. connection.automatic: true cria o fluxo automático por prazo; entre os mesmos dois elementos cabem um fluxo manual e um automático.',
     example: { connection: { sourceId: 'task5', targetId: 'endevent8' }, properties: { name: 'Aprovado' } },
     run: (text, op, context) => patcher.createSequenceFlow(text, {
       ...op.connection,
+      automatic: op.connection?.automatic ?? op.properties?.fluxoAutomatico ?? op.flowProperties?.fluxoAutomatico,
       bendpoints: op.connection?.bendpoints
         ?? layout.routeBetween(context.scene(text), op.connection?.sourceId, op.connection?.targetId),
       templateText: context.templateText
